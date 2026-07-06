@@ -89,6 +89,13 @@ class _VerificaSiteAppState extends State<VerificaSiteApp>
     windowManager.focus();
   }
 
+  // Right-click shows the context menu (Abrir / Sair) — tray_manager does
+  // not do this automatically, it must be triggered explicitly.
+  @override
+  void onTrayIconRightMouseDown() {
+    trayManager.popUpContextMenu();
+  }
+
   @override
   void onTrayMenuItemClick(MenuItem menuItem) async {
     switch (menuItem.key) {
