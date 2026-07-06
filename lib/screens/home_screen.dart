@@ -1,0 +1,168 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/monitored_link.dart';
+import '../services/link_repository.dart';
+import '../services/monitor_controller.dart';
+import '../widgets/link_tile.dart';
+import 'link_form_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const _monitoringPrefKey = 'monitoring_enabled';
+
+  List<MonitoredLink> _links = [];
+  bool _monitoringEnabled = true;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshTimer =
+        Timer.periodic(const Duration(seconds: 1), (_) => _reload());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _bootstrap() async {
+    if (Platform.isAndroid) {
+      final status = await Permission.notification.status;
+      if (!status.isGranted) {
+        await Permission.notification.request();
+      }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    _monitoringEnabled = prefs.getBool(_monitoringPrefKey) ?? true;
+    if (_monitoringEnabled) {
+      await MonitorController.start();
+    }
+    await _reload();
+  }
+
+  Future<void> _reload() async {
+    final links = await LinkRepository.getAll();
+    if (!mounted) return;
+    setState(() => _links = links);
+  }
+
+  Future<void> _toggleMonitoring(bool value) async {
+    setState(() => _monitoringEnabled = value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_monitoringPrefKey, value);
+    if (value) {
+      await MonitorController.start();
+    } else {
+      await MonitorController.stop();
+    }
+  }
+
+  Future<void> _addLink() async {
+    final result = await Navigator.of(context).push<MonitoredLink>(
+      MaterialPageRoute(builder: (_) => const LinkFormScreen()),
+    );
+    if (result != null) {
+      await LinkRepository.upsert(result);
+      await _reload();
+    }
+  }
+
+  Future<void> _editLink(MonitoredLink link) async {
+    final result = await Navigator.of(context).push<MonitoredLink>(
+      MaterialPageRoute(builder: (_) => LinkFormScreen(existing: link)),
+    );
+    if (result != null) {
+      await LinkRepository.upsert(result);
+      await _reload();
+    }
+  }
+
+  Future<void> _deleteLink(MonitoredLink link) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover link'),
+        content: Text('Remover "${link.name}" do monitoramento?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await LinkRepository.delete(link.id);
+      await _reload();
+    }
+  }
+
+  Future<void> _toggleLinkEnabled(MonitoredLink link, bool value) async {
+    link.enabled = value;
+    await LinkRepository.upsert(link);
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('VerificaSite'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Text(_monitoringEnabled ? 'Monitorando' : 'Pausado'),
+                Switch(
+                  value: _monitoringEnabled,
+                  onChanged: _toggleMonitoring,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: _links.isEmpty
+          ? const Center(
+              child: Text('Nenhum link cadastrado.\nToque em + para adicionar.',
+                  textAlign: TextAlign.center),
+            )
+          : ListView.builder(
+              itemCount: _links.length,
+              itemBuilder: (context, index) {
+                final link = _links[index];
+                return LinkTile(
+                  link: link,
+                  onTap: () => _editLink(link),
+                  onDelete: () => _deleteLink(link),
+                  onToggleEnabled: (v) => _toggleLinkEnabled(link, v),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _addLink,
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
