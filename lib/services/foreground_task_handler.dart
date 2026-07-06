@@ -17,11 +17,18 @@ void monitorTaskStartCallback() {
 class MonitorTaskHandler extends TaskHandler {
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    await NotificationService.init();
+    try {
+      await NotificationService.init();
+    } catch (_) {
+      // Even if notifications fail to initialize, keep the service alive
+      // so link checks (and status updates in the UI) keep working.
+    }
   }
 
   @override
   void onRepeatEvent(DateTime timestamp) {
+    // Fire-and-forget, but MonitorScheduler.tick() already guards its own
+    // errors internally so this never throws back into the service host.
     MonitorScheduler.tick();
   }
 

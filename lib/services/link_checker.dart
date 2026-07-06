@@ -22,11 +22,12 @@ class LinkChecker {
   /// - Connection failure (DNS, refused, no network, ...) -> [LinkStatus.offline]
   static Future<CheckOutcome> check(MonitoredLink link) async {
     final stopwatch = Stopwatch()..start();
+    Future<http.Response>? request;
     try {
       final uri = Uri.parse(link.url);
-      final response = await http
-          .get(uri)
-          .timeout(Duration(milliseconds: link.timeoutMs));
+      request = http.get(uri);
+      final response =
+          await request.timeout(Duration(milliseconds: link.timeoutMs));
       stopwatch.stop();
       final elapsed = stopwatch.elapsedMilliseconds;
 
@@ -40,6 +41,10 @@ class LinkChecker {
       );
     } on TimeoutException {
       stopwatch.stop();
+      // The request itself keeps running in the background after the
+      // timeout. Without this, if it later fails (e.g. SocketException),
+      // Dart reports it as an unhandled error since nothing was listening.
+      request?.catchError((_) => http.Response('', 0));
       return CheckOutcome(
         status: LinkStatus.slow,
         responseMs: stopwatch.elapsedMilliseconds,

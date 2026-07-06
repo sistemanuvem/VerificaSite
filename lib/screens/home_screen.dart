@@ -122,6 +122,53 @@ class _HomeScreenState extends State<HomeScreen> {
     await _reload();
   }
 
+  /// Persistent (non-dismissible) error banner: stays on screen for as long
+  /// as at least one enabled link is offline/slow, instead of a toast that
+  /// disappears before the user notices it.
+  Widget _buildErrorBanner() {
+    final problemLinks = _links
+        .where((l) =>
+            l.enabled &&
+            (l.status == LinkStatus.offline || l.status == LinkStatus.slow))
+        .toList();
+    if (problemLinks.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      color: theme.colorScheme.errorContainer,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline, color: theme.colorScheme.onErrorContainer),
+              const SizedBox(width: 8),
+              Text(
+                problemLinks.length == 1
+                    ? '1 link com problema'
+                    : '${problemLinks.length} links com problema',
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(color: theme.colorScheme.onErrorContainer),
+              ),
+            ],
+          ),
+          for (final link in problemLinks)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 28),
+              child: Text(
+                '${link.name}: ${link.lastError ?? "sem resposta"}',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onErrorContainer),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -142,23 +189,31 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: _links.isEmpty
-          ? const Center(
-              child: Text('Nenhum link cadastrado.\nToque em + para adicionar.',
-                  textAlign: TextAlign.center),
-            )
-          : ListView.builder(
-              itemCount: _links.length,
-              itemBuilder: (context, index) {
-                final link = _links[index];
-                return LinkTile(
-                  link: link,
-                  onTap: () => _editLink(link),
-                  onDelete: () => _deleteLink(link),
-                  onToggleEnabled: (v) => _toggleLinkEnabled(link, v),
-                );
-              },
-            ),
+      body: Column(
+        children: [
+          _buildErrorBanner(),
+          Expanded(
+            child: _links.isEmpty
+                ? const Center(
+                    child: Text(
+                        'Nenhum link cadastrado.\nToque em + para adicionar.',
+                        textAlign: TextAlign.center),
+                  )
+                : ListView.builder(
+                    itemCount: _links.length,
+                    itemBuilder: (context, index) {
+                      final link = _links[index];
+                      return LinkTile(
+                        link: link,
+                        onTap: () => _editLink(link),
+                        onDelete: () => _deleteLink(link),
+                        onToggleEnabled: (v) => _toggleLinkEnabled(link, v),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addLink,
         child: const Icon(Icons.add),
