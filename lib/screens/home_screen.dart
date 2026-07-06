@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,6 +45,15 @@ class _HomeScreenState extends State<HomeScreen> {
       final status = await Permission.notification.status;
       if (!status.isGranted) {
         await Permission.notification.request();
+      }
+
+      // Without this, many Android OEMs (Xiaomi, Samsung, etc.) throttle or
+      // fully cut network access for a background/foreground-service app
+      // once the system decides it's "inactive", even though the service
+      // itself keeps running — link checks then fail with connection
+      // errors for every site, not just misconfigured ones.
+      if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+        await FlutterForegroundTask.requestIgnoreBatteryOptimization();
       }
     }
 
